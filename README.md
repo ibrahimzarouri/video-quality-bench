@@ -6,7 +6,7 @@ The metrics are written from scratch in C (`src/metrics.c`), the command-line to
 
 ## Build and run
 
-Requirements: CMake 3.16+, a C11/C++17 compiler (GCC or Clang), ffmpeg built with `libx265`, `libsvtav1` and `libvmaf`, and Python 3.10+. Developed and tested on Windows 11 with MinGW-w64 GCC 16.2. The code uses only standard C/C++ and OpenMP, so it should also build on Linux, but I have not tested that yet.
+Requirements: CMake 3.16+, a C11/C++17 compiler (GCC or Clang), ffmpeg built with `libx265`, `libsvtav1` and `libvmaf`, and Python 3.10+. Developed and tested on Windows 11 with MinGW-w64 GCC 16.2. It also builds and passes its unit tests on Ubuntu 24.04 with GCC 13.3.
 
 ```bash
 cmake -S . -B build
