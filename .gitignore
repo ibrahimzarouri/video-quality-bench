@@ -1,0 +1,15 @@
+build/
+build-*/
+data/
+*.yuv
+*.y4m
+*.mp4
+*.mkv
+*.log
+*.json
+__pycache__/
+.pytest_cache/
+.venv/
+perf.data*
+callgrind.out.*
+gmon.out
