@@ -21,6 +21,11 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
   if(VQB_GPROF)
     add_compile_options(-pg -fno-omit-frame-pointer -fno-inline-functions)
     add_link_options(-pg)
+    if(MINGW)
+      # With ASLR the recorded addresses do not match the symbols in the .exe
+      # and gprof shows an empty profile.
+      add_link_options(-Wl,--disable-dynamicbase,--disable-high-entropy-va)
+    endif()
   endif()
 endif()
 
