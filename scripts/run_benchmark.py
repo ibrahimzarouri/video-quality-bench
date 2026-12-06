@@ -21,6 +21,7 @@ import io
 import json
 import os
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -206,10 +207,12 @@ def run_vmaf(dist_yuv: Path, ref_yuv: Path, info: VideoInfo, threads: int) -> fl
 
 
 def benchmark_clip(src: Path, codecs: list[str], workdir: Path, vqb: Path,
-                   vmaf_threads: int, nvenc_ffmpeg: str = "ffmpeg") -> list[dict]:
+                   vmaf_threads: int, nvenc_ffmpeg: str = "ffmpeg",
+                   speed_runs: int = 1) -> list[dict]:
     clip = src.stem
     info = probe_video(src)
-    print(f"{clip}: {info.width}x{info.height}, {info.frames} frames @ {float(info.fps):.2f} fps")
+    print(f"{clip}: {info.width}x{info.height}, {info.frames} frames @ {float(info.fps):.2f} fps",
+          flush=True)
 
     clip_dir = workdir / clip
     clip_dir.mkdir(parents=True, exist_ok=True)
@@ -224,7 +227,9 @@ def benchmark_clip(src: Path, codecs: list[str], workdir: Path, vqb: Path,
             dist_yuv = clip_dir / f"{codec}_q{level}.yuv"
             ffmpeg = nvenc_ffmpeg if codec.endswith("_nvenc") else "ffmpeg"
             try:
-                seconds = encode(src, out, codec, level, ffmpeg)
+                # Encoding time is noisy, so encode `speed_runs` times and keep the median.
+                seconds = statistics.median(encode(src, out, codec, level, ffmpeg)
+                                            for _ in range(speed_runs))
             except RuntimeError as e:
                 print(f"  {codec}: encoding failed, skipping this codec\n{e}", file=sys.stderr)
                 break
@@ -247,7 +252,7 @@ def benchmark_clip(src: Path, codecs: list[str], workdir: Path, vqb: Path,
             rows.append(row)
             print(f"  {codec:<10} q={level:<3} {row['bitrate_kbps']:>9.1f} kbps "
                   f"{row['encode_fps']:>7.1f} fps  PSNR-Y {row['psnr_y']:.2f}  "
-                  f"SSIM-Y {row['ssim_y']:.4f}  VMAF {row['vmaf']:.2f}")
+                  f"SSIM-Y {row['ssim_y']:.4f}  VMAF {row['vmaf']:.2f}", flush=True)
     return rows
 
 
@@ -264,6 +269,8 @@ def main() -> int:
     parser.add_argument("--nvenc-ffmpeg", default="ffmpeg",
                         help="ffmpeg binary used for *_nvenc encodes only. Useful when the "
                              "main ffmpeg needs a newer NVIDIA driver than the GPU supports.")
+    parser.add_argument("--speed-runs", type=int, default=1,
+                        help="encode each point N times and report the median speed")
     args = parser.parse_args()
 
     for tool in ("ffmpeg", "ffprobe"):
@@ -275,7 +282,7 @@ def main() -> int:
     rows = []
     for src in args.input:
         rows += benchmark_clip(src, args.codecs, args.workdir, vqb, args.vmaf_threads,
-                               args.nvenc_ffmpeg)
+                               args.nvenc_ffmpeg, args.speed_runs)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "w", newline="", encoding="utf-8") as f:

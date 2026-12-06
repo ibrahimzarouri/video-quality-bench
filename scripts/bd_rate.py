@@ -87,7 +87,7 @@ def main() -> int:
     print("|---|---|" + "---|" * len(labels))
     for _, r in table.iterrows():
         cells = " | ".join("n/a" if np.isnan(r[l]) else f"{r[l]:+.1f}%" for l in labels)
-        print(f"| {r.clip} | {r.codec} | {cells} |")
+        print(f"| {r["clip"]} | {r.codec} | {cells} |")
     return 0
 
 

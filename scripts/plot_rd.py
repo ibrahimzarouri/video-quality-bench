@@ -29,10 +29,14 @@ ROOT = Path(__file__).resolve().parent.parent
 # Colors are the first slots of a colorblind-checked categorical palette;
 # the marker shape is a second cue that does not depend on color.
 CODEC_STYLE = {
-    "x265":       {"label": "HEVC (x265, medium)",     "color": "#257de0", "marker": "o"},
-    "svtav1":     {"label": "AV1 (SVT-AV1, preset 8)", "color": "#f47230", "marker": "s"},
-    "hevc_nvenc": {"label": "HEVC (NVENC, p5)",        "color": "#00b894", "marker": "^"},
-    "av1_nvenc":  {"label": "AV1 (NVENC, p5)",         "color": "#6a4ce2", "marker": "D"},
+    "x265":       {"label": "HEVC (x265, medium)", "short": "x265",
+                   "tick": "HEVC\nx265 medium", "color": "#257de0", "marker": "o"},
+    "svtav1":     {"label": "AV1 (SVT-AV1, preset 8)", "short": "SVT-AV1",
+                   "tick": "AV1\nSVT-AV1 preset 8", "color": "#f47230", "marker": "s"},
+    "hevc_nvenc": {"label": "HEVC (NVENC, p5)", "short": "NVENC HEVC",
+                   "tick": "HEVC\nNVENC p5", "color": "#00b894", "marker": "^"},
+    "av1_nvenc":  {"label": "AV1 (NVENC, p5)", "short": "NVENC AV1",
+                   "tick": "AV1\nNVENC p5", "color": "#6a4ce2", "marker": "D"},
 }
 TEXT = "#191919"
 TEXT_MUTED = "#666666"
@@ -40,7 +44,8 @@ GRID = "#e6e6e6"
 
 
 def style(codec: str) -> dict:
-    return CODEC_STYLE.get(codec, {"label": codec, "color": "#666666", "marker": "o"})
+    return CODEC_STYLE.get(codec, {"label": codec, "short": codec, "tick": codec,
+                                   "color": "#666666", "marker": "o"})
 
 
 def setup_axes(ax) -> None:
@@ -56,21 +61,23 @@ def setup_axes(ax) -> None:
 
 
 def plot_rd(df: pd.DataFrame, metric: str, ylabel: str, out: Path) -> None:
-    clips = list(dict.fromkeys(df.clip))
+    clips = list(dict.fromkeys(df["clip"]))
     fig, axes = plt.subplots(1, len(clips), figsize=(6.2 * len(clips), 4.4), squeeze=False)
 
     for ax, clip in zip(axes[0], clips):
         setup_axes(ax)
-        for codec, g in df[df.clip == clip].groupby("codec", sort=False):
+        for codec, g in df[df["clip"] == clip].groupby("codec", sort=False):
             g = g.sort_values("bitrate_kbps")
             s = style(codec)
             ax.plot(g.bitrate_kbps, g[metric], color=s["color"], marker=s["marker"],
                     linewidth=2, markersize=7, markeredgecolor="white", markeredgewidth=1.2,
                     label=s["label"])
-            # Direct label at the highest-bitrate point, in text color.
-            last = g.iloc[-1]
-            ax.annotate(codec, (last.bitrate_kbps, last[metric]), xytext=(6, 0),
-                        textcoords="offset points", va="center", fontsize=9, color=TEXT)
+            # Direct label at the lowest-bitrate point, where the curves are
+            # furthest apart. Text color, not series color.
+            first = g.iloc[0]
+            ax.annotate(s["short"], (first.bitrate_kbps, first[metric]), xytext=(-8, 0),
+                        textcoords="offset points", ha="right", va="center",
+                        fontsize=9, color=TEXT)
 
         ax.set_xscale("log")
         ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
@@ -78,14 +85,12 @@ def plot_rd(df: pd.DataFrame, metric: str, ylabel: str, out: Path) -> None:
         ax.set_xlabel("Bitrate (kbps, log scale)")
         ax.set_ylabel(ylabel)
         ax.set_title(clip, loc="left", fontsize=11, color=TEXT)
-        ax.margins(x=0.12)
+        ax.margins(x=0.22, y=0.08)
 
-    handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=len(labels), frameon=False,
-               fontsize=9, labelcolor=TEXT)
+    axes[0][0].legend(loc="lower right", frameon=False, fontsize=9, labelcolor=TEXT)
     fig.suptitle(f"{ylabel} vs bitrate (higher and further left is better)",
-                 x=0.01, ha="left", y=1.06, fontsize=12, color=TEXT)
-    fig.tight_layout(rect=(0, 0, 1, 0.93))
+                 x=0.01, ha="left", fontsize=12, color=TEXT)
+    fig.tight_layout()
     fig.savefig(out, dpi=150, bbox_inches="tight", facecolor="white")
     plt.close(fig)
 
@@ -93,13 +98,13 @@ def plot_rd(df: pd.DataFrame, metric: str, ylabel: str, out: Path) -> None:
 def plot_speed(df: pd.DataFrame, out: Path) -> None:
     """Mean encoding fps over the quality levels, one panel per clip
     (clips have very different resolutions, so they do not share an axis)."""
-    clips = list(dict.fromkeys(df.clip))
+    clips = list(dict.fromkeys(df["clip"]))
     fig, axes = plt.subplots(1, len(clips), figsize=(4.6 * len(clips), 3.8), squeeze=False)
 
     for ax, clip in zip(axes[0], clips):
         setup_axes(ax)
         ax.grid(False, axis="x")
-        speed = df[df.clip == clip].groupby("codec", sort=False).encode_fps.mean()
+        speed = df[df["clip"] == clip].groupby("codec", sort=False).encode_fps.mean()
         x = range(len(speed))
         bars = ax.bar(x, speed.values, width=0.6,
                       color=[style(c)["color"] for c in speed.index],
@@ -108,7 +113,7 @@ def plot_speed(df: pd.DataFrame, out: Path) -> None:
             ax.annotate(f"{value:.0f} fps", (bar.get_x() + bar.get_width() / 2, value),
                         xytext=(0, 3), textcoords="offset points", ha="center",
                         fontsize=9, color=TEXT)
-        ax.set_xticks(list(x), [style(c)["label"].replace(", ", "\n") for c in speed.index])
+        ax.set_xticks(list(x), [style(c)["tick"] for c in speed.index])
         ax.set_ylabel("Encoding speed (fps)")
         ax.set_title(clip, loc="left", fontsize=11, color=TEXT)
         ax.set_ylim(0, speed.max() * 1.18)
